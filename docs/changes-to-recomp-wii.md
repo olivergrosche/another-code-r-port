@@ -1,0 +1,20 @@
+# Changes to recomp-wii
+
+The folder `recomp-wii` is [adriadam10/recomp-wii](https://github.com/adriadam10/recomp-wii) 0.2.0
+(commit `a7fa39b`), changed in December 2026:
+
+- `recomp`: relocatable modules (REL) are linked and translated ahead of time
+- `hw`: a FIFO of the graphics chip's own, apart from the processor's; HID2 for every thread; a late
+  sound buffer is waited for instead of being played as silence; a disc read is never answered before
+  the game has noted that it began
+- `gx`, `render`: a picture drawn in two halves, one below the other, is put together; two copies made one
+  below the other are joined on the graphics card; copies the game reads itself are brought to its memory,
+  late and without waiting where that will do; a copy of the picture leaves a mark in memory, so that data the
+  game loads again over it is not overwritten by the old copy
+- `library`: compiles the game's library for arm64 Android too, with the NDK's libraries
+- `input`, `render`: a game played by pointing (mouse, stick, arrow keys and fingers move the pointer); tilt and
+  horizon as the console's library reports them; touch controls for a game without Galaxy's pictures, of which
+  only those the game needs are shown; a menu button; a test window beside the screen
+- Left out: nothing but `.git` and `target`; `CLAUDE.md`, a link to `AGENTS.md` there, is a copy here
+
+To see them all: `git diff --no-index` between a clone of the original at that commit and this folder.
