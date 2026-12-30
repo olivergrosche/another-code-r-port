@@ -8,6 +8,8 @@ pub const LINES: [u32; 4] = [720, 1080, 1440, 2160];
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Options {
+    /// Vor dem Spiel kommt das Startfenster (nur Windows).
+    pub start_window: bool,
     pub full_screen: bool,
     pub lines: u32,
     pub volume: u32,
@@ -23,6 +25,7 @@ pub struct Options {
 impl Default for Options {
     fn default() -> Self {
         Options {
+            start_window: true,
             full_screen: true,
             lines: 1440,
             volume: 100,
@@ -37,7 +40,7 @@ impl Default for Options {
 
 macro_rules! fields {
     ($each:ident) => {
-        $each!(full_screen lines volume tempo pointer_speed touch_size touch_opacity)
+        $each!(start_window full_screen lines volume tempo pointer_speed touch_size touch_opacity)
     };
 }
 

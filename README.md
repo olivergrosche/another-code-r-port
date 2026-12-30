@@ -19,7 +19,7 @@ translated on your own PC. This project is not connected with Nintendo or CING.
 - Double game speed, if you want
 - The game in English, French, German, Italian or Spanish, by your system's language. The port's own menu is in English and German
 
-The settings are in the menu: `F2`, both sticks held pressed, or the ≡ button on Android.
+On Windows a start window comes first, with the settings and the controls; it can be turned off. In the game, the settings are in the menu: `F2`, both sticks held pressed, or the ≡ button on Android.
 
 ## Status
 
@@ -61,12 +61,12 @@ to `.rvz` ("Convert File"). Or put your console's common key into the folder `da
 
 1. Download the zip from the [releases](https://github.com/olivergrosche/another-code-r-port/releases),
    unpack it into a folder of its own and start `anothercode.exe`.
-2. Choose your disc image, or drop it on the program.
+2. Choose your disc image, or drop it on the window.
 3. Wait some minutes. The game's files are copied and its code is built for your PC. If you have
    no Rust compiler 1.100 or newer of the `x86_64-pc-windows-gnu` kind, one is downloaded from rust-lang.org (140 MB) and removed
    afterwards.
 
-Later starts go straight into the game. Everything of yours is in the folder `data` next to the
+Later starts show the start window; Enter or A on a gamepad starts the game (there it must be one that Windows takes for an Xbox gamepad). Everything of yours is in the folder `data` next to the
 program: the game, your saves (`nand`), the settings (`optionen.ini`) and `log.txt`. `data/code` and
 `data/game` come from your game: do not share them.
 
@@ -132,6 +132,9 @@ This port stands on the work of others:
   [libadrenotools](https://github.com/bylaws/libadrenotools)
 - The app icon is "key-round" from [Lucide](https://lucide.dev), recoloured
   ([ISC and MIT licence](docs/licences/lucide.txt))
+- The start window is set in Alegreya Sans by Juan Pablo del Peral ([licence](docs/licences/alegreya-sans.txt)), the title in Delius by Natalia Raices
+  ([licence](docs/licences/delius.txt)).
+  Its picture is drawn by code and shows nothing from the game
 
 The port was largely written by an AI (Claude), directed and play-tested by a human.
 

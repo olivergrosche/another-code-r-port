@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use wii_render::pause::{Input, PauseMenu, Pointer, PointerButton, Triangles, Update};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Row {
+pub enum Row {
     Back,
     Controls,
     FullScreen,
@@ -18,6 +18,7 @@ enum Row {
     PointerSpeed,
     TouchSize,
     TouchOpacity,
+    StartWindow,
     Quit,
 }
 
@@ -25,13 +26,19 @@ const PHONE: bool = cfg!(target_os = "android");
 
 fn rows() -> impl Iterator<Item = Row> {
     use Row::*;
-    [Back, Controls, FullScreen, Lines, Volume, Tempo, PointerSpeed, TouchSize, TouchOpacity, Quit]
+    [Back, Controls, FullScreen, Lines, Volume, Tempo, PointerSpeed, TouchSize, TouchOpacity, StartWindow, Quit]
         .into_iter()
         .filter(|row| match row {
-            FullScreen => !PHONE,
+            FullScreen | StartWindow => !PHONE,
             TouchSize | TouchOpacity => PHONE,
             _ => true,
         })
+}
+
+/// Was sich schon im Startfenster einstellen lässt.
+#[cfg(windows)]
+pub fn start_rows() -> impl Iterator<Item = Row> {
+    rows().filter(|row| !matches!(row, Row::Back | Row::Controls | Row::Quit))
 }
 
 /// Der nächste Wert einer Liste, `up` aufwärts; am Ende bleibt er.
@@ -45,7 +52,7 @@ fn slide(value: u32, by: u32, least: u32, most: u32, up: bool) -> u32 {
 }
 
 impl Row {
-    fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
             Row::Back => t("Zurück zum Spiel", "Back to the game"),
             Row::Controls => t("Steuerung ansehen", "Show the controls"),
@@ -56,25 +63,28 @@ impl Row {
             Row::PointerSpeed => t("Zeigertempo", "Pointer speed"),
             Row::TouchSize => t("Größe der Knöpfe", "Button size"),
             Row::TouchOpacity => t("Deckkraft der Knöpfe", "Button opacity"),
+            Row::StartWindow => t("Startfenster", "Start window"),
             Row::Quit => t("Spiel beenden", "Quit the game"),
         }
     }
 
     /// Ein Satz dazu, unten im Menü.
-    fn hint(self) -> &'static str {
+    pub fn hint(self) -> &'static str {
         match self {
             Row::Back | Row::Controls | Row::FullScreen | Row::Volume | Row::TouchSize | Row::TouchOpacity | Row::Lines => "",
             Row::Tempo => t("Alles läuft doppelt so schnell, auch die Filme.", "Everything runs twice as fast, the films too."),
             Row::PointerSpeed => t("Für Controller-Sticks und Pfeiltasten.", "For the controller's sticks and the arrow keys."),
+            Row::StartWindow => t("Aus: Es geht gleich ins Spiel. Dort steht dieser Schalter im Menü (F2).", "Off: the game starts at once. This switch is in its menu too (F2)."),
             Row::Quit => t("Nicht Gespeichertes geht verloren.", "What is not saved is lost."),
         }
     }
 
-    fn value(self, o: &Options) -> String {
+    pub fn value(self, o: &Options) -> String {
         let on = |on: bool| if on { t("An", "On") } else { t("Aus", "Off") }.to_string();
         match self {
             Row::Back | Row::Controls | Row::Quit => String::new(),
             Row::FullScreen => on(o.full_screen),
+            Row::StartWindow => on(o.start_window),
             Row::Lines => format!("{} {}", o.lines, t("Zeilen", "lines")),
             Row::Volume => format!("{} %", o.volume),
             Row::Tempo => format!("{}×", o.tempo),
@@ -84,10 +94,11 @@ impl Row {
         }
     }
 
-    fn change(self, o: &mut Options, up: bool) {
+    pub fn change(self, o: &mut Options, up: bool) {
         match self {
             Row::Back | Row::Controls | Row::Quit => {}
             Row::FullScreen => o.full_screen = !o.full_screen,
+            Row::StartWindow => o.start_window = !o.start_window,
             Row::Lines => o.lines = step(&LINES, o.lines, up),
             Row::Volume => o.volume = slide(o.volume, 10, 0, 100, up),
             Row::Tempo => o.tempo = step(&[1, 2], o.tempo, up),
