@@ -130,7 +130,7 @@ This port stands on the work of others:
 - [FaceShip](https://github.com/tangerineturtle1/Faceship) by tangerineturtle1, which recomp-wii comes from
 - [wiikit](https://github.com/vs-sr-dev/wiikit), [Dolphin](https://dolphin-emu.org) and
   [libadrenotools](https://github.com/bylaws/libadrenotools)
-- The app icon is "compass" from [Lucide](https://lucide.dev), recoloured
+- The app icon is "key-round" from [Lucide](https://lucide.dev), recoloured
   ([ISC and MIT licence](docs/licences/lucide.txt))
 
 The port was largely written by an AI (Claude), directed and play-tested by a human.
