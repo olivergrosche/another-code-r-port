@@ -16,6 +16,10 @@ The folder `recomp-wii` is [adriadam10/recomp-wii](https://github.com/adriadam10
 - `input`, `render`: a game played by pointing (mouse, stick, arrow keys and fingers move the pointer); tilt and
   horizon as the console's library reports them; touch controls for a game without Galaxy's pictures, of which
   only those the game needs are shown; a menu button; a test window beside the screen
+- `hw`: the graphics commands run on a thread of their own, as the console's graphics processor runs beside its processor, and what the
+  game writes to the command pipe is gathered (`WII_GX_THREAD=0`: as before). The game's thread waits for it where the console's would.
+  The pixel engine's two interrupt flags read as 0, as on the console: a handler that wrote back what it read lost the other interrupt
+  `settle_graphics` has everything run that waits, before a hook announces a copy that the game reads itself
 - Left out: nothing but `.git` and `target`; `CLAUDE.md`, a link to `AGENTS.md` there, is a copy here
 
 To see them all: `git diff --no-index` between a clone of the original at that commit and this folder.

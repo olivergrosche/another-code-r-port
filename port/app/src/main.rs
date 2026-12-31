@@ -159,6 +159,10 @@ fn play() -> AnyResult<()> {
     let (display, mut sink) = wii_render::create(window(&o))?;
     // Die Sprache der Konsole wählt die Texte des Spiels.
     let paths = Paths { disc, nand: data.join("nand"), save_backups: None, language: Some(words::console_language()), surround: Surround::Off };
+    #[cfg(target_os = "android")]
+    if std::env::var_os("AC_KERNE").is_none_or(|v| v != "0") {
+        let _ = wii_hw::GRAPHICS_THREAD.set(android::on_the_fastest_cores);
+    }
     wii_hw::install(mem, GUEST_OS, paths, || {})?;
     sound::start(if o.mute { 0.0 } else { 1.0 }, o.sound_file.as_deref())?;
     o.comfort.apply(o.mute);

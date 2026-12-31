@@ -55,6 +55,8 @@ extern "C" fn hle_copy_tex(c: &mut Cpu) {
     if !from(&ONLY_TEXTURES) && (!from(&SCREEN) || c.mem.r8(DISSOLVE) != 0) {
         // Die Trefferkarte entsteht jedes Bild neu: Die von vor zwei, drei Bildern genügt (fast immer), und niemand wartet auf die Grafikkarte.
         const HIT_MAP: std::ops::Range<u32> = 0x8002_97c4..0x8002_994c;
+        // Erst was schon wartet: Sonst nähme eine ältere Kopie an dieselbe Stelle die Ansage für sich.
+        wii_hw::settle_graphics();
         if HIT_MAP.contains(&c.lr) && !crate::puzzles::wants_fresh_hits(c.mem) {
             wii_hw::gx::read_by_game_late(c.r[3]);
         } else {
