@@ -1,6 +1,5 @@
 package io.super7.anothercode;
 
-import android.app.AlertDialog;
 import android.os.Bundle;
 import android.view.View;
 import android.view.WindowInsets;
@@ -12,24 +11,23 @@ import java.util.Arrays;
 import java.util.List;
 import org.libsdl.app.SDLActivity;
 
-/** Another Code: R. Spieldaten: Android/data/io.super7.anothercode/files/game (sys, files, tmd.bin). */
+/** Another Code: R. Spieldaten: Android/data/io.super7.anothercode/files/game (sys, files, tmd.bin), Spielcode: files/code im privaten Speicher. Beides macht SetupActivity. */
 public class GameActivity extends SDLActivity {
     private boolean ready;
 
     @Override
     protected void onCreate(Bundle state) {
-        ready = new File(getExternalFilesDir(null), "game/sys/main.dol").canRead();
+        ready = new File(getExternalFilesDir(null), "game/sys/main.dol").canRead() && SetupActivity.hasCode(this);
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         getWindow().getAttributes().layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
         if (!ready) {
-            new AlertDialog.Builder(this).setTitle(german() ? "Spieldaten fehlen" : "Game data missing")
-                .setMessage((german() ? "Der Ordner game fehlt in\n" : "The folder game is missing in\n") + getExternalFilesDir(null))
-                .setCancelable(false).setPositiveButton(german() ? "Beenden" : "Quit", (d, w) -> finish()).show();
+            startActivity(new android.content.Intent(this, SetupActivity.class));
+            finish();
         }
     }
 
-    private static boolean german() {
+    static boolean german() {
         return java.util.Locale.getDefault().getLanguage().equals("de");
     }
 
@@ -44,7 +42,7 @@ public class GameActivity extends SDLActivity {
         String libs = getApplicationInfo().nativeLibraryDir;
         List<String> args = new ArrayList<>(Arrays.asList(
             "--android-home", home.getAbsolutePath(),
-            "--android-env", "AC_CODE=" + libs + "/libgamecode.so",
+            "--android-env", "AC_CODE_FOLDER=" + new File(getFilesDir(), "code"),
             "--android-env", "AC_LANG=" + java.util.Locale.getDefault().getLanguage(),
             "--data", home.getAbsolutePath(),
             "--disc", new File(home, "game").getAbsolutePath()));

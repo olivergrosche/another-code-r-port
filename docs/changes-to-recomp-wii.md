@@ -11,7 +11,8 @@ The folder `recomp-wii` is [adriadam10/recomp-wii](https://github.com/adriadam10
   below the other are joined on the graphics card; copies the game reads itself are brought to its memory,
   late and without waiting where that will do; a copy of the picture leaves a mark in memory, so that data the
   game loads again over it is not overwritten by the old copy
-- `library`: compiles the game's library for arm64 Android too, with the NDK's libraries
+- `library`: compiles the game's library for arm64 Android too, with the NDK's libraries; and on Android itself, with
+  the Rust compiler that is made for musl, started by musl's loader
 - `input`, `render`: a game played by pointing (mouse, stick, arrow keys and fingers move the pointer); tilt and
   horizon as the console's library reports them; touch controls for a game without Galaxy's pictures, of which
   only those the game needs are shown; a menu button; a test window beside the screen
