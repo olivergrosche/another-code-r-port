@@ -106,9 +106,10 @@ const REACH: f32 = 50.0;
 const CAMERA_SAMPLES: usize = 512;
 const CAMERA_MIN_AGREEING: usize = 3;
 
-/// A camera that stood still and moves the scene by more than this at once (as a share of how far off
-/// things are) was put elsewhere.
-const JUMPS: f32 = 0.04;
+/// A camera that stood still and is further from there at once than this (as a share of how far off things
+/// are) was put elsewhere. And it stood still if it moved by less than this.
+const JUMPS: f64 = 0.04;
+const STANDS: f64 = 0.002;
 
 /// How near the camera's own place (in game units) a sky is drawn that goes wherever it goes, and
 /// how near its turn (in each number of the rotation) the camera's is taken to be.
@@ -231,10 +232,6 @@ impl Motion {
 
     fn travel(&self) -> f64 {
         (0..3).map(|r| self.0[r][3] * self.0[r][3]).sum::<f64>().sqrt()
-    }
-
-    fn is_still(&self) -> bool {
-        self.travel() < 1.0 && self.turn_cos() > 0.99999
     }
 
     /// Whether the view went on moving much as it did in `before`: a fast flight, not a cut.
@@ -1162,17 +1159,17 @@ impl Pairing {
         };
         // A cut to a view not far from the one before (Another Code: R, as it fades over to a closer look): no
         // camera starts so fast from standing still. What it drew on the way there was seen faintly
-        // under the picture faded out.
-        let jumped = last.is_some_and(Motion::is_still) && pairing.camera.is_some_and(|now| !now.is_still()) && {
-            let mut shares: Vec<f32> = (0..b.commands.len())
-                .filter_map(|j| {
-                    let (da, db) = (draw(a, match_of[j]?)?, draw(b, j)?);
-                    let (from, to) = (translation(&position(a, da)?), translation(&position(b, db).filter(|_| in_view(b, db, true))?));
-                    Some(length(std::array::from_fn(|c| to[c] - from[c])) / length(to).max(1.0))
-                })
+        // under the picture faded out. (Only how far it went counts: turned by a stick or a mouse it
+        // starts as fast as it likes.)
+        let jumped = pairing.camera.zip(last).is_some_and(|(now, last)| {
+            let mut far: Vec<f32> = (0..b.commands.len())
+                .filter(|&j| match_of[j].is_some())
+                .filter_map(|j| draw(b, j).filter(|db| in_view(b, db, true)).and_then(|db| position(b, db)))
+                .map(|m| length(translation(&m)))
                 .collect();
-            shares.len() >= CUT_MIN_DRAWS && median(&mut shares).is_some_and(|share| share > JUMPS)
-        };
+            far.len() >= CUT_MIN_DRAWS
+                && median(&mut far).map(f64::from).is_some_and(|far| now.travel() > JUMPS * far && last.travel() < STANDS * far && last.turn_cos() > 0.99999)
+        });
         if turned || jumped || !goes_on && pairing.matched >= CUT_MIN_DRAWS && pairing.far_moves(a, b, &match_of) * 2 > pairing.matched {
             pairing.cut = true;
             pairing.jobs.clear();
@@ -2296,6 +2293,9 @@ pub(crate) mod tests {
         assert!(!cut(40.0, Some(&Motion::STILL)));
         let going = Pairing::new(&at(0.0), &at(140.0), None);
         assert!(!going.cut && !cut(140.0, going.camera.as_ref()));
+        // Nor where it only turns, as fast as a stick turns it.
+        let turned = seen(&camera(0.0, 0.0, 0.09), &things);
+        assert!(!Pairing::new(&at(0.0), &turned, Some(&Motion::STILL)).cut);
     }
 
     #[test]
