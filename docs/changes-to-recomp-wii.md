@@ -1,7 +1,7 @@
 # Changes to recomp-wii
 
 The folder `recomp-wii` is [adriadam10/recomp-wii](https://github.com/adriadam10/recomp-wii) 0.2.0
-(commit `a7fa39b`), changed in December 2026:
+(commit `a7fa39b`), changed in December 2026 and January 2027:
 
 - `recomp`: relocatable modules (REL) are linked and translated ahead of time
 - `hw`: a FIFO of the graphics chip's own, apart from the processor's; HID2 for every thread; a late
@@ -20,6 +20,9 @@ The folder `recomp-wii` is [adriadam10/recomp-wii](https://github.com/adriadam10
   game writes to the command pipe is gathered (`WII_GX_THREAD=0`: as before). The game's thread waits for it where the console's would.
   The pixel engine's two interrupt flags read as 0, as on the console: a handler that wrote back what it read lost the other interrupt
   `settle_graphics` has everything run that waits, before a hook announces a copy that the game reads itself
+- `render`: frames between the game's own for a game of 30 a second: given up only when the game waits for the drawing, each a fixed step
+  after the last, none where a film fills the screen's rate. Flat pieces in the other half of the picture, or of another button at the same
+  place, are not taken for the ones before; a camera that jumps from standing still is a cut
 - Left out: nothing but `.git` and `target`; `CLAUDE.md`, a link to `AGENTS.md` there, is a copy here
 
 To see them all: `git diff --no-index` between a clone of the original at that commit and this folder.

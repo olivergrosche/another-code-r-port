@@ -3,7 +3,7 @@
 # There is nothing of the game in it: the app makes the game's code on the device, from the player's own disc image.
 set -euo pipefail; unset MSYS_NO_PATHCONV
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"; cd "$ROOT/port"; . android/env.sh
-VERSION=${VERSION:-0.3.1}; CODE=${CODE:-5}; LIBS="${AC_LIBS:-$ROOT/android-libs}"; DRIVER="${AC_DRIVER:-$ROOT/treiber/v39}"
+VERSION=${VERSION:-0.4.0}; CODE=${CODE:-6}; LIBS="${AC_LIBS:-$ROOT/android-libs}"; DRIVER="${AC_DRIVER:-$ROOT/treiber/v39}"
 KS="${AC_KEYSTORE:-$LIBS/ac.keystore}"; PASS="${AC_KEYSTORE_PASS:-anothercode}"
 BT="$(cygpath -u "$SDK")/build-tools/${BUILD_TOOLS:-35.0.0}"; JAR="$SDK/platforms/android-35/android.jar"
 [ -n "${JAVA_HOME:-}" ] && export PATH="$(cygpath -u "$JAVA_HOME")/bin:$PATH"

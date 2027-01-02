@@ -16,6 +16,7 @@ translated on your own device. This project is not connected with Nintendo or CI
   into it can be done by dragging, with a stick or with a button. The menu shows how, for the puzzle
   you are in
 - Two buttons at once, for the locks, may be pressed one after the other
+- **60 pictures a second**, if you want: "Smoother motion" in the menu draws a picture between each two of the game's 30. It is off at first
 - Double game speed, if you want
 - The game in English, French, German, Italian or Spanish, by your system's language. The port's own menu is in English and German
 
@@ -28,7 +29,7 @@ Tried so far:
 
 - The start, the first area, talking, saving, loading and photos
 - 21 puzzles that need more than a click, and all 13 kinds of RAS lock, each started on its own and solved
-- It runs at 30 pictures a second, like the original
+- It runs at 30 pictures a second, like the original, or shows 60 with "Smoother motion"
 
 | | Tried on |
 | --- | --- |
@@ -40,6 +41,9 @@ Known limits:
 - There is a black strip, less than a hundredth of the width, at the right edge of the picture.
 - In the puzzle where Ashley lifts something heavy for Matthew, the one version that was tried always
   ended with "too heavy". It is not known whether the game means it so.
+- With "Smoother motion" the game answers a little later, about one picture of its 30. It works at game speed 1× only, and at least
+  two puzzles stay at 30: the one with the red and the blue lamp, and the one with the turning gears. It has not been
+  tried on screens with more than 60 pictures a second on a PC. On Android it stops at 60.
 - The picture stays 16:9. Other screens have bars.
 - Other phones and tablets have not been tried. Graphics chips other than Adreno use the device's own driver.
 

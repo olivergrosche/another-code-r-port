@@ -27,7 +27,7 @@ mod words;
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use wii_hw::{GuestOs, Paths, Surround, boot};
 use wii_runtime::Mem;
 
@@ -40,6 +40,39 @@ static FRAMES: AtomicU64 = AtomicU64::new(0);
 static DRAWS: AtomicU64 = AtomicU64::new(0);
 
 const GAME: wii_game::Game = wii_game::Game { title: TITLE, program: "anothercode", app_id: "anothercode", versions: &["RNOP01"], discord: None };
+
+/// Wann die Konsole ein Bild zeigen würde. Das Spiel gibt es mal kurz vor, mal kurz nach einem Halbbildwechsel ab, und der nächste
+/// Wechsel danach springt um ein Halbbild: Das Bild stand dann 50 statt 33 ms, das nächste 17. Auf der Konsole wartet das Spiel
+/// so lange, dass die Abstände gleich bleiben. (Wie in Fragile Dreams; dort steht im Speicher, wie viele Halbbilder jedes Bild steht.)
+#[derive(Default)]
+struct Pace {
+    last: Option<Instant>,
+    /// Der Halbbildwechsel nach dem Bild davor, und wie viele Bilder nacheinander schneller kamen als 30 je Sekunde
+    /// (doppeltes Spieltempo): Die hält nichts auf.
+    next: Option<Instant>,
+    quick: u32,
+}
+
+impl Pace {
+    fn due(&mut self, next: Option<Instant>) -> Option<Instant> {
+        const FIELD: f64 = 1.001 / 60.0;
+        let next = next?;
+        let since = |last: Instant| next.saturating_duration_since(last).as_secs_f64();
+        self.quick = if self.next.is_some_and(|last| since(last) < 1.5 * FIELD) { self.quick + 1 } else { 0 };
+        self.next = Some(next);
+        let due = match self.last {
+            Some(last) if self.quick < 3 => {
+                let even = last + Duration::from_secs_f64(2.0 * FIELD);
+                // (Nie mehr als ein Halbbild später: Sonst liefe das Bild dem Spiel hinterher.)
+                let early = even.saturating_duration_since(next).as_secs_f64();
+                if (0.2 * FIELD..1.2 * FIELD).contains(&early) { even } else { next }
+            }
+            _ => next,
+        };
+        self.last = Some(due);
+        Some(due)
+    }
+}
 
 struct Options {
     data: PathBuf,
@@ -174,8 +207,11 @@ fn play() -> AnyResult<()> {
     if let Some(file) = std::env::var_os("AC_STEUER") {
         steer::start(file.into(), mem);
     }
+    let mut pace = Pace::default();
     wii_hw::set_frame_sink(Box::new(move |mut frame| {
-        frame.due = wii_hw::next_field();
+        // (In manchen Rätseln kommt ein Bild in Teilen, weil das Spiel mitten darin eine Kopie liest: Nur der letzte zeigt es.)
+        let shown = frame.commands.iter().any(|c| matches!(c, wii_hw::gx::Command::Present { .. }));
+        frame.due = if shown { pace.due(wii_hw::next_field()) } else { wii_hw::next_field() };
         FRAMES.store(frame.picture, Ordering::Relaxed);
         let draws = frame.commands.iter().filter(|c| matches!(c, wii_hw::gx::Command::Draw(_))).count();
         DRAWS.fetch_add(draws as u64, Ordering::Relaxed);
@@ -234,6 +270,7 @@ fn play() -> AnyResult<()> {
 
 fn window(o: &Options) -> wii_render::Options {
     use wii_settings::{Vsync, WindowMode};
+    let between = o.comfort.smooth;
     wii_render::Options {
         title: TITLE.into(),
         settings: wii_render::Settings {
@@ -241,8 +278,17 @@ fn window(o: &Options) -> wii_render::Options {
             lines: Some(o.lines.unwrap_or(o.comfort.lines)),
             msaa: 1,
             anisotropy: 8,
-            vsync: if o.hidden { Vsync::Off } else { Vsync::On },
-            interpolate: false,
+            vsync: if o.hidden && !between { Vsync::Off } else { Vsync::On },
+            interpolate: between,
+            frame_cap: o.comfort.settings().graphics.framerate_cap,
+            frame_cap_custom: o.comfort.settings().graphics.framerate_custom,
+            // `AC_BILDER=ordner,900,960[,0.5]`: jedes Spielbild dieser Nummern als PNG; mit Anteil erst das Zwischenbild, dann das Spielbild selbst.
+            dump: std::env::var("AC_BILDER").ok().and_then(|what| {
+                let mut parts = what.split(',');
+                let (dir, from, to) = (parts.next()?.into(), parts.next()?.parse().ok()?, parts.next()?.parse().ok());
+                let blend = parts.next().and_then(|share| share.parse().ok());
+                Some(wii_render::Dump { dir, every: 1, from, to, blend, steps: if blend.is_some() { vec![1.0] } else { Vec::new() } })
+            }),
             cache_dir: Some(o.data.join("cache")),
             ..wii_render::example_settings()
         },
@@ -261,5 +307,26 @@ fn window(o: &Options) -> wii_render::Options {
         menu_host: None,
         hdr_calibration: false,
         early_start: None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pictures_keep_their_distance_when_the_game_hands_them_over_around_a_field() {
+        let start = Instant::now();
+        let field = |n: f64| start + Duration::from_secs_f64(n * 1.001 / 60.0);
+        let mut pace = Pace::default();
+        // Der Wechsel nach der Abgabe: mal ein Halbbild früher, mal später.
+        let due: Vec<_> = [2.0, 5.0, 6.0, 8.0, 11.0, 12.0, 14.0].iter().map(|&n| pace.due(Some(field(n))).unwrap()).collect();
+        for pair in due[1..].windows(2) {
+            assert!(((pair[1] - pair[0]).as_secs_f64() - 2.0 * 1.001 / 60.0).abs() < 1e-6, "{pair:?}");
+        }
+        // Eine echte Pause bleibt eine, und lauter schnelle Bilder werden nicht aufgehalten.
+        assert_eq!(pace.due(Some(field(30.0))), Some(field(30.0)));
+        let quick: Vec<_> = (31..40).map(|n| pace.due(Some(field(f64::from(n)))).unwrap()).collect();
+        assert_eq!(quick[3..], (34..40).map(|n| field(f64::from(n))).collect::<Vec<_>>()[..]);
     }
 }

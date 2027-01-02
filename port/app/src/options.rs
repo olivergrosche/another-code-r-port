@@ -12,6 +12,8 @@ pub struct Options {
     pub start_window: bool,
     pub full_screen: bool,
     pub lines: u32,
+    /// Zwischenbilder (`wii_render::interpolate`): 60 statt 30 Bilder/s, das Spiel selbst bleibt bei 30.
+    pub smooth: bool,
     pub volume: u32,
     pub tempo: u32,
     /// Wie schnell Sticks und Pfeiltasten den Zeiger bewegen, in Prozent.
@@ -28,6 +30,7 @@ impl Default for Options {
             start_window: true,
             full_screen: true,
             lines: 1440,
+            smooth: false,
             volume: 100,
             tempo: 1,
             pointer_speed: 100,
@@ -40,7 +43,7 @@ impl Default for Options {
 
 macro_rules! fields {
     ($each:ident) => {
-        $each!(start_window full_screen lines volume tempo pointer_speed touch_size touch_opacity)
+        $each!(start_window full_screen lines smooth volume tempo pointer_speed touch_size touch_opacity)
     };
 }
 
@@ -106,7 +109,11 @@ impl Options {
         all.graphics.anisotropy = 8;
         all.graphics.texture_filter = TextureFilter::Game;
         all.graphics.vsync = Vsync::On;
-        all.graphics.frame_interpolation = false;
+        all.graphics.frame_interpolation = self.smooth;
+        // Ohne Deckel zeichnete das RedMagic (120 Hz) so viele, wie es schafft, und wurde warm.
+        if cfg!(target_os = "android") {
+            (all.graphics.framerate_cap, all.graphics.framerate_custom) = (wii_settings::FramerateCap::Custom, 60);
+        }
         (all.display.width, all.display.height) = (1600, 900);
         all.input = keys::settings();
         // (Voll gedrückt quert er das Bild in gut einer Sekunde.)
@@ -126,7 +133,7 @@ mod tests {
 
     #[test]
     fn what_is_written_is_read_again_and_nonsense_is_not() {
-        let options = Options { tempo: 2, volume: 30, ..Options::default() };
+        let options = Options { tempo: 2, smooth: true, volume: 30, ..Options::default() };
         assert_eq!(Options::parse(&options.text()), options);
         assert_eq!(Options::parse("tempo = 0\nlines = x\nvolume=900\n???"), Options::default());
     }

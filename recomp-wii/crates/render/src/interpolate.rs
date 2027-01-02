@@ -106,6 +106,10 @@ const REACH: f32 = 50.0;
 const CAMERA_SAMPLES: usize = 512;
 const CAMERA_MIN_AGREEING: usize = 3;
 
+/// A camera that stood still and moves the scene by more than this at once (as a share of how far off
+/// things are) was put elsewhere.
+const JUMPS: f32 = 0.04;
+
 /// How near the camera's own place (in game units) a sky is drawn that goes wherever it goes, and
 /// how near its turn (in each number of the rotation) the camera's is taken to be.
 const SKY_REACH: f32 = 1.0;
@@ -118,6 +122,10 @@ const ORDER_SLACK: f32 = 1.0;
 
 /// At most so many like pieces of a menu or a counter are paired in the order they are drawn in.
 const FEW_PIECES: usize = 8;
+
+/// A flat thing whose texture changed is the one before only if it is at most this far from it on
+/// the screen (which is 2 wide and high).
+const FLAT_NEAR: f32 = 0.08;
 
 /// Other movements kept beside the camera's, those most of the scene's things share.
 const OTHER_MOTIONS: usize = 4;
@@ -223,6 +231,10 @@ impl Motion {
 
     fn travel(&self) -> f64 {
         (0..3).map(|r| self.0[r][3] * self.0[r][3]).sum::<f64>().sqrt()
+    }
+
+    fn is_still(&self) -> bool {
+        self.travel() < 1.0 && self.turn_cos() > 0.99999
     }
 
     /// Whether the view went on moving much as it did in `before`: a fast flight, not a cut.
@@ -832,6 +844,56 @@ fn projection(frame: &Frame, d: &Draw) -> Option<[u32; 7]> {
     Some(std::array::from_fn(|i| regs[PROJECTION.start + i]))
 }
 
+/// How far two flat draws (menus, counters, pointers) are from one another on the screen, which is 2
+/// wide and high; none where either is not flat.
+fn apart_on_the_screen(a: &Frame, da: &Draw, b: &Frame, db: &Draw) -> Option<f32> {
+    let (pa, pb) = (projection(a, da).filter(|p| p[6] != 0)?, projection(b, db).filter(|p| p[6] != 0)?);
+    let (ma, mb) = (position(a, da)?, position(b, db)?);
+    // (Across and up the screen: a flat projection's scales, and where it puts the middle. Another
+    // Code: R draws its picture in two halves, every flat piece in both, with the same matrix and the
+    // middle moved: a new ring in one half was taken for the old one in the other.)
+    let on_screen = |m: &Rows, p: &[u32; 7], row: usize, scale: usize| m[row][3] * f32::from_bits(p[scale]) + f32::from_bits(p[scale + 1]);
+    let along = |row: usize, scale: usize| on_screen(&mb, &pb, row, scale) - on_screen(&ma, &pa, row, scale);
+    Some(along(0, 0).hypot(along(1, 2)))
+}
+
+/// A button is three flat pieces drawn one after the other: its middle and its two ends. While it lights
+/// up, a bright one and a dark one lie at the same place, with the same picture for their middles: the
+/// bright middle went with the dark one before, its ends with the bright ones, and a gap opened at
+/// either side of it. So a piece goes with what was drawn next to what its neighbour goes with, and
+/// with none where its neighbours are new.
+fn keep_pieces_together(a: &Frame, b: &Frame, match_of: &mut [Option<usize>]) {
+    let flat = |f: &Frame, i: usize| (i < f.commands.len()).then(|| draw(f, i)).flatten().and_then(|d| Some((projection(f, d).filter(|p| p[6] != 0)?, position(f, d)?, key(d, true))));
+    let found = match_of.to_vec();
+    let mut before = None;
+    let mut here = flat(b, 0);
+    for j in 0..b.commands.len() {
+        let after = flat(b, j + 1);
+        if let Some((projection, place, kind)) = &here {
+            // Parts of one thing: of one size, at one height, with different pictures.
+            let together = |other: &Option<([u32; 7], Rows, Key)>| {
+                other.as_ref().is_some_and(|(p, m, k)| p == projection && k != kind && m[1] == place[1] && m[0][..3] == place[0][..3])
+            };
+            let beside = [(together(&after), j + 1, -1), (together(&before), j.wrapping_sub(1), 1)];
+            let beside = || beside.iter().filter(|(part, ..)| *part);
+            let next_to = beside().find_map(|&(_, n, back)| found[n]?.checked_add_signed(back).filter(|&i| flat(a, i).is_some_and(|(_, _, k)| k == *kind)));
+            if next_to.is_some() {
+                match_of[j] = next_to;
+            } else if let Some(i) = match_of[j]
+                && beside().next().is_some()
+                && beside().all(|&(_, n, back)| {
+                    let was = i.checked_add_signed(-back).and_then(|i| flat(a, i));
+                    found[n].is_none() && was.is_none_or(|(_, _, k)| flat(b, n).is_none_or(|(_, _, now)| k != now))
+                })
+            {
+                // (Its neighbours are new, and what it was found to go with had others.)
+                match_of[j] = None;
+            }
+        }
+        before = std::mem::replace(&mut here, after);
+    }
+}
+
 /// The camera most of the scene is drawn with: how it moved between two frames, and its
 /// projection in each, by which the draws it applies to are known (menus and models shown in
 /// them have cameras of their own).
@@ -999,12 +1061,20 @@ impl Pairing {
         let settled = |f: &Frame, i: usize, others: &HashMap<Key, Vec<usize>>| draw(f, i).is_some_and(|d| others.contains_key(&key(d, true)));
         let left_a = draws_of(a, false, &|i| used_a[i] || settled(a, i, &in_b));
         let left_b = draws_of(b, false, &|j| used_b[j] || settled(b, j, &in_a));
+        let sure = pairs.len();
         pair_all(&left_a, &left_b, &mut pairs);
-
+        // (A piece of a menu with another picture on it, somewhere else on the screen, is another
+        // piece: the ring of a click came sliding in from halfway across.)
+        let mut n = 0;
+        pairs.retain(|&(i, j)| {
+            n += 1;
+            n <= sure || !draw(a, i).zip(draw(b, j)).and_then(|(da, db)| apart_on_the_screen(a, da, b, db)).is_some_and(|apart| !(apart <= FLAT_NEAR))
+        });
         let mut match_of: Vec<Option<usize>> = vec![None; b.commands.len()];
         for (i, j) in pairs {
             match_of[j] = Some(i);
         }
+        keep_pieces_together(a, b, &mut match_of);
         let mut pairing = Pairing { draws: vec![DrawJobs::default(); b.commands.len()], camera: view.as_ref().map(|v| v.motion), ..Default::default() };
         let mut jobs: HashMap<Job, Option<u32>> = HashMap::default();
         let mut bones: HashMap<(u32, u32, bool), Bones> = HashMap::default();
@@ -1090,7 +1160,20 @@ impl Pairing {
             (Some(now), Some(before)) => now.follows(before),
             _ => false,
         };
-        if turned || !goes_on && pairing.matched >= CUT_MIN_DRAWS && pairing.far_moves(a, b, &match_of) * 2 > pairing.matched {
+        // A cut to a view not far from the one before (Another Code: R, as it fades over to a closer look): no
+        // camera starts so fast from standing still. What it drew on the way there was seen faintly
+        // under the picture faded out.
+        let jumped = last.is_some_and(Motion::is_still) && pairing.camera.is_some_and(|now| !now.is_still()) && {
+            let mut shares: Vec<f32> = (0..b.commands.len())
+                .filter_map(|j| {
+                    let (da, db) = (draw(a, match_of[j]?)?, draw(b, j)?);
+                    let (from, to) = (translation(&position(a, da)?), translation(&position(b, db).filter(|_| in_view(b, db, true))?));
+                    Some(length(std::array::from_fn(|c| to[c] - from[c])) / length(to).max(1.0))
+                })
+                .collect();
+            shares.len() >= CUT_MIN_DRAWS && median(&mut shares).is_some_and(|share| share > JUMPS)
+        };
+        if turned || jumped || !goes_on && pairing.matched >= CUT_MIN_DRAWS && pairing.far_moves(a, b, &match_of) * 2 > pairing.matched {
             pairing.cut = true;
             pairing.jobs.clear();
             pairing.draws.fill(DrawJobs::default());
@@ -2054,6 +2137,71 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn another_picture_elsewhere_on_the_screen_is_another_piece() {
+        // A flat piece 640 wide; the next frame has one with another texture, `by` further.
+        let piece = |x: f32, texture: u64| {
+            let mut f = frame(&[(0, x)]);
+            let Command::Draw(d) = &mut f.commands[0] else { unreachable!() };
+            d.textures[0].id = texture;
+            let regs = d.blocks.xf_regs as usize;
+            f.consts[regs + PROJECTION_TYPE] = 1;
+            f.consts[regs + PROJECTION.start] = (2.0f32 / 640.0).to_bits();
+            f.consts[regs + PROJECTION.start + 2] = (2.0f32 / 480.0).to_bits();
+            f
+        };
+        let start = |by: f32, texture: u64| {
+            let (a, b) = (piece(100.0, 1), piece(100.0 + by, texture));
+            blended_x(&Pairing::new(&a, &b, None), &a, &b, 0.0)[0].0
+        };
+        assert_eq!(start(40.0, 2), 140.0, "a new one, where it is");
+        assert_eq!(start(10.0, 2), 100.0, "an animated one, on its way");
+        assert_eq!(start(40.0, 1), 100.0, "the same one, on its way");
+        // The same place, but in the other half of the picture: its middle is moved.
+        let half = |texture: u64, middle: f32| {
+            let mut f = piece(100.0, texture);
+            let Command::Draw(d) = &f.commands[0] else { unreachable!() };
+            let regs = d.blocks.xf_regs as usize;
+            f.consts[regs + PROJECTION.start + 3] = middle.to_bits();
+            f
+        };
+        let matched = |a: &Frame, b: &Frame| Pairing::new(a, b, None).matched;
+        assert_eq!(matched(&half(1, 0.99), &half(2, 0.99)), 1, "in the same half");
+        assert_eq!(matched(&half(1, 0.99), &half(2, -0.99)), 0, "in the other half");
+    }
+
+    #[test]
+    fn the_middle_of_a_button_goes_with_its_ends() {
+        // Pieces: picture, place across, size. The middles of a bright and a dark button are alike.
+        let menu = |pieces: &[(u64, f32, f32)]| {
+            let mut f = frame(&pieces.iter().map(|p| (0, p.1)).collect::<Vec<_>>());
+            for (i, p) in pieces.iter().enumerate() {
+                let Command::Draw(d) = &mut f.commands[i] else { unreachable!() };
+                d.textures[0].id = p.0;
+                let (regs, at) = (d.blocks.xf_regs as usize, d.blocks.matrices as usize);
+                let d = d.clone();
+                let row = position_row(&f, &d);
+                f.consts[regs + PROJECTION_TYPE] = 1;
+                f.consts[regs + PROJECTION.start] = (2.0f32 / 640.0).to_bits();
+                f.consts[regs + PROJECTION.start + 2] = (2.0f32 / 480.0).to_bits();
+                f.consts[at + 4 * row] = p.2.to_bits();
+            }
+            f
+        };
+        let (bright, dark) = (|x: f32, s: f32| [(1, x, s), (2, x + 72.0 * s, s)], |x: f32, s: f32| [(1, x, s), (3, x + 72.0 * s, s)]);
+        // (Five such buttons: more like middles than are paired in order.)
+        let menus = |size: f32| menu(&(0..5).flat_map(|n| [bright(200.0 * n as f32, size), dark(200.0 * n as f32, 1.0)].concat()).collect::<Vec<_>>());
+        let (a, b) = (menus(1.05), menus(1.02));
+        let pairing = Pairing::new(&a, &b, None);
+        for j in (0..20).step_by(4) {
+            assert!(pairing.draws[j].matrices.is_some() && pairing.draws[j + 1].matrices.is_some(), "{j}: both on their way");
+            assert!(pairing.draws[j + 2].matrices.is_none() && pairing.draws[j + 3].matrices.is_none(), "{j}: the dark one stands still");
+        }
+        // A new button: its middle has the dark one before at its place, its end none.
+        let pairing = Pairing::new(&menu(&dark(0.0, 1.0)), &menu(&[bright(0.0, 1.02), dark(0.0, 1.0)].concat()), None);
+        assert!(pairing.draws[..2].iter().all(|d| d.matrices.is_none()), "both where they are");
+    }
+
+    #[test]
     fn the_sky_tells_the_camera_from_things_that_drift() {
         // One rock of one part stands still, two ships of three parts each drift side by side:
         // more things and more draws go the ships' way. The sky is where the camera is.
@@ -2136,6 +2284,18 @@ pub(crate) mod tests {
         // Facing another way is a cut whatever went before.
         let turned = seen(&camera(800.0, 0.0, 1.5), &near_things);
         assert!(Pairing::new(&frames[1], &turned, first.camera.as_ref()).cut);
+    }
+
+    #[test]
+    fn a_camera_that_stood_still_and_is_somewhat_nearer_at_once_was_put_there() {
+        let things: Vec<_> = (0..30).map(|i| (0x1000 + i, 1, [i as f32 * 20.0, -2000.0])).collect();
+        let at = |x: f32| seen(&camera(x, 0.0, 0.0), &things);
+        let cut = |by: f32, last: Option<&Motion>| Pairing::new(&at(0.0), &at(by), last).cut;
+        assert!(cut(140.0, Some(&Motion::STILL)));
+        // Not where it sets out as a camera does, nor where it was on its way, nor where nothing is known.
+        assert!(!cut(40.0, Some(&Motion::STILL)));
+        let going = Pairing::new(&at(0.0), &at(140.0), None);
+        assert!(!going.cut && !cut(140.0, going.camera.as_ref()));
     }
 
     #[test]
