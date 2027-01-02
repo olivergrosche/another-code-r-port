@@ -13,7 +13,7 @@ pub type Step<T> = Result<T, String>;
 
 const ID: &str = "RNOP01";
 /// Das main.dol, mit dem der Port geprüft ist: das europäische (FNV-1a).
-const TRIED: u64 = 0xc655_4d20_3e9e_a302;
+const TRIED: u64 = 0x1315_5bbe_8268_13f3;
 
 /// Wie weit es ist, in Tausendsteln, und was gerade geschieht.
 static DONE: AtomicU32 = AtomicU32::new(0);
